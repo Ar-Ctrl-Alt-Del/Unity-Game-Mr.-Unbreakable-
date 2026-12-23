@@ -2,7 +2,7 @@ using System;
 
 namespace PyatNaryadiv
 {
-    public enum Snd { Step, Boots, Door, Click, CamOn, Static, Ring, Knock, Scream, PowerDown, Win, Drums, Ambience, Paper, Speaker }
+    public enum Snd { Step, Boots, Door, Click, CamOn, Static, Ring, Knock, Scream, PowerDown, Win, Drums, Ambience, Paper, Speaker, Medals }
 
     /// <summary>Звуки без файлів: прості синтезовані хвилі.</summary>
     public static class Synth
@@ -12,6 +12,7 @@ namespace PyatNaryadiv
         {
             switch (s)
             {
+                case Snd.Medals: return Tinkle();
                 case Snd.Step: return Hits(.7f, .28f, 70, .35f, 2);
                 case Snd.Boots: return Hits(1.1f, .24f, 85, .6f, 4);
                 case Snd.Knock: return Hits(.8f, .2f, 120, .9f, 3);
@@ -34,6 +35,18 @@ namespace PyatNaryadiv
                         return Clip((a * .5f + r * .7f) * 1.5f) * .85f * (1 - Math.Max(0, t - 1.2f) / .5f);
                     });
             }
+        }
+        /// <summary>Тихе дзеленчання медалей, однакове в обох вухах.</summary>
+        static float[] Tinkle()
+        {
+            var a = new float[Rate]; var r = new Random(11);
+            for (int n = 0; n < 9; n++)
+            {
+                int start = (int)(r.NextDouble() * .65 * Rate); float f = 2300 + (float)r.NextDouble() * 2400, amp = .18f + (float)r.NextDouble() * .2f;
+                for (int i = start; i < a.Length; i++) { float t = (i - start) / (float)Rate; a[i] += (Sin(f, t) + .45f * Sin(f * 2.76f, t) + .2f * Sin(f * 5.4f, t)) * amp * Exp(t, 16); }
+            }
+            for (int i = 0; i < a.Length; i++) a[i] = Clip(a[i]);
+            return a;
         }
         static float Sin(float f, float t) { return (float)Math.Sin(2 * Math.PI * f * t); }
         static float Saw(float f, float t) { float p = f * t; return 2 * (p - (float)Math.Floor(p)) - 1; }

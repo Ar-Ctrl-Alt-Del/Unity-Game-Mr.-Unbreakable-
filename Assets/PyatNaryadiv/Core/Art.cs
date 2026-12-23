@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PyatNaryadiv
 {
@@ -6,77 +7,114 @@ namespace PyatNaryadiv
     public static class Art
     {
         public const int W = 640, H = 360;
-        static Canvas colonel, quarter, drum;
+        static readonly Dictionary<int, Canvas> figures = new Dictionary<int, Canvas>();
         static Col C(int hex, float a = 1f) { return Col.Hex(hex, a); }
 
-        public static Canvas Figure(Who w)
+        /// <summary>Персонаж на повний зріст. med — ніч 1..5: щоночі в полковника більше медалей і ширший живіт.</summary>
+        public static Canvas Figure(Who w, int med = 1)
         {
-            if (w == Who.Colonel) return colonel ?? (colonel = DrawColonel());
-            if (w == Who.Quartermaster) return quarter ?? (quarter = DrawQuarter());
-            return drum ?? (drum = DrawDrum());
+            int key = (int)w * 10 + (w == Who.Colonel ? med : 0);
+            lock (figures)
+            {
+                Canvas c;
+                if (figures.TryGetValue(key, out c)) return c;
+                c = w == Who.Colonel ? DrawColonel(med) : w == Who.Quartermaster ? DrawQuarter() : DrawDrum();
+                figures[key] = c; return c;
+            }
         }
 
-        // ---------- персонажі (200x340) ----------
-        static Canvas DrawColonel()
+        // ---------- персонажі ----------
+        /// <summary>Полковник Незламський: Рембо у власних мріях. Товстий, лисий, з іграшковим автоматом. 240x340.</summary>
+        static Canvas DrawColonel(int med)
         {
-            var c = new Canvas(200, 340); Col u = C(0x4d5a32), d = C(0x333d20), gold = C(0xe2b33c);
-            c.Rect(68, 235, 28, 85, d); c.Rect(104, 235, 28, 85, d);                              // штани
-            c.Rect(62, 290, 36, 38, C(0x15130f)); c.Rect(102, 290, 36, 38, C(0x15130f));          // чоботи
-            c.Ellipse(74, 328, 24, 9, C(0x15130f)); c.Ellipse(126, 328, 24, 9, C(0x15130f));
-            c.Line(68, 298, 68, 318, 3, C(0x55503f)); c.Line(108, 298, 108, 318, 3, C(0x55503f));
-            c.Line(30, 150, 18, 215, 24, d); c.Line(170, 150, 182, 215, 24, d);                   // руки
-            c.Ellipse(18, 228, 14, 15, C(0xc98a63)); c.Ellipse(182, 228, 14, 15, C(0xc98a63));
-            c.Poly(u, 14, 132, 60, 118, 140, 118, 186, 132, 146, 248, 54, 248);                   // торс-трапеція
-            c.Rect(56, 226, 88, 12, C(0x2a1c10)); c.Rect(91, 224, 18, 16, gold);
-            c.Line(100, 122, 100, 224, 2, d);
-            c.Rect(12, 124, 46, 11, gold); c.Rect(142, 124, 46, 11, gold);                        // погони
-            for (int i = 0; i < 3; i++) { c.Ellipse(22 + i * 13, 129, 3, 3, C(0x8e2b1f)); c.Ellipse(154 + i * 13, 129, 3, 3, C(0x8e2b1f)); }
-            int[] rib = { 0xb03a2e, 0x2e6bb0, 0xd9c14a, 0x3f8f54 };
-            for (int row = 0; row < 5; row++) for (int i = 0; i < 4 - row / 3; i++)               // забагато медалей
+            var c = new Canvas(240, 340); Col u = C(0x4d5a32), d = C(0x333d20), gold = C(0xe2b33c), skin = C(0xd8a07a), boot = C(0x15130f);
+            float bx = 86 + med * 2.5f, by = 84 + med;                                              // живіт росте щоночі
+            c.Rect(70, 262, 40, 50, d); c.Rect(130, 262, 40, 50, d);                               // короткі ноги
+            c.Rect(60, 298, 54, 28, boot); c.Rect(126, 298, 54, 28, boot);
+            c.Ellipse(80, 328, 30, 9, boot); c.Ellipse(160, 328, 30, 9, boot);
+            c.Line(46, 150, 24, 210, 32, d); c.Line(194, 150, 212, 196, 32, d);                    // пухкі руки
+            c.Ellipse(24, 222, 15, 15, skin);
+            c.Poly(u, 36, 128, 88, 110, 152, 110, 204, 128, 208, 176, 32, 176);                    // плечі
+            c.Ellipse(120, 196, bx + 4, by + 4, d); c.Ellipse(120, 194, bx, by, u);                // живіт
+            c.Ellipse(98, 170, bx * .45f, by * .4f, C(0x5f6d42, .55f));
+            // медалі: чим далі ніч, тим густіше, аж до пупа
+            int[] rib = { 0xb03a2e, 0x2e6bb0, 0xd9c14a, 0x3f8f54, 0xffffff };
+            int rows = 1 + med * 2;
+            for (int row = 0; row < rows; row++)
+                for (float x = 40; x < 200; x += 15)
                 {
-                    float x = 107 + i * 13 - row * 1.5f, y = 142 + row * 16;
-                    c.Rect(x, y, 9, 6, C(rib[(i + row) % 4])); c.Ellipse(x + 4.5f, y + 10, 4.5f, 4.5f, gold); c.Ellipse(x + 3.5f, y + 9, 1.5f, 1.5f, C(0xfff0b0));
+                    float y = 130 + row * 15, dx = (x + 4 - 120) / (bx - 8), dy = (y + 8 - 194) / (by - 8);
+                    if (y < 176 ? x < 50 || x > 182 : dx * dx + dy * dy > 1) continue;
+                    if (Math.Abs(x + 4 - 120) < 9) continue;                                        // гудзики не чіпаємо
+                    int k = (int)(x / 15) + row * 3;
+                    c.Rect(x, y, 9, 5, C(rib[k % 5])); c.Rect(x, y, 9, 1.5f, C(rib[(k + 2) % 5]));
+                    c.Ellipse(x + 4.5f, y + 9.5f, 4.5f, 4.5f, k % 4 == 0 ? C(0xc0c4c8) : gold); c.Ellipse(x + 3.5f, y + 8.5f, 1.4f, 1.4f, C(0xfff0b0));
                 }
-            for (int i = 0; i < 3; i++) { c.Rect(64 + i * 11, 148, 8, 6, C(rib[i])); c.Ellipse(68 + i * 11, 158, 4.5f, 4.5f, gold); }
-            c.Rect(80, 104, 40, 20, C(0xa96f4c));                                                  // шия
-            var f = DrawColonelFace(); c.Blit(f, 38, -6, 124, 124);
+            for (int i = 0; i < 5; i++)                                                            // гудзики ледве тримаються
+            {
+                float y = 128 + i * 30, x = 120;
+                c.Line(x - 16, y - 7, x - 4, y, 1.6f, d); c.Line(x + 4, y, x + 16, y - 7, 1.6f, d);
+                c.Ellipse(x, y, 5, 5, gold); c.Ellipse(x - 1, y - 1, 1.6f, 1.6f, C(0xfff0b0));
+            }
+            c.Poly(C(0x2a1c10), 40, 262, 200, 262, 194, 276, 46, 276); c.Rect(108, 258, 24, 20, gold); c.Rect(114, 263, 12, 10, C(0x2a1c10));
+            // кулеметна стрічка навскіс, як у Рембо
+            c.Line(56, 120, 192, 262, 15, C(0x4a3520));
+            for (int k = 0; k < 13; k++) { float t = k / 12f, x = 56 + 136 * t, y = 120 + 142 * t; c.Line(x - 6, y + 6, x + 6, y - 6, 5, gold); c.Ellipse(x + 6, y - 6, 2.6f, 2.6f, C(0xb98a22)); }
+            c.Rect(14, 122, 50, 11, gold); c.Rect(176, 122, 50, 11, gold);                         // погони
+            for (int i = 0; i < 3; i++) { c.Ellipse(25 + i * 13, 127, 3, 3, C(0x8e2b1f)); c.Ellipse(188 + i * 13, 127, 3, 3, C(0x8e2b1f)); }
+            // іграшковий автомат у правій руці
+            c.Rect(176, 186, 62, 16, C(0xff8a1c)); c.Rect(226, 190, 14, 8, C(0x4ad04a)); c.Rect(188, 200, 12, 20, C(0xd86a10));
+            c.Rect(204, 200, 10, 16, C(0xff8a1c)); c.Ellipse(196, 192, 3, 3, C(0xffd24a));
+            c.Ellipse(212, 206, 16, 15, skin);
+            c.Blit(DrawColonelFace(), 38, -20, 164, 164);
             return c;
         }
 
-        /// <summary>Обличчя 320x320: підборіддя-цеглина, кашкет-аеродром, вуса з власним званням.</summary>
+        /// <summary>Обличчя 320x320: кругле, з подвійним підборіддям, лисина сяє. У скримері кашкет злітає.</summary>
         public static Canvas DrawColonelFace(bool scream = false)
         {
-            var c = new Canvas(320, 320); Col s = C(0xd0936b), sd = C(0x9c6243), hair = C(0x3b2a1c);
-            float j = scream ? 34 : 0;
-            c.Poly(sd, 78, 130, 242, 130, 250, 236 + j * .5f, 214, 292 + j * .7f, 106, 292 + j * .7f, 70, 236 + j * .5f);
-            c.Poly(s, 86, 128, 234, 128, 240, 234 + j * .5f, 206, 284 + j * .7f, 114, 284 + j * .7f, 80, 234 + j * .5f);
-            c.Ellipse(72, 184, 13, 22, sd); c.Ellipse(248, 184, 13, 22, sd);
-            c.Line(160, 262 + j * .7f, 160, 282 + j * .7f, 4, sd);                                 // ямка на підборідді
-            c.Line(206, 150, 222, 206, 3, C(0x7c3b2b)); for (int i = 0; i < 4; i++) c.Line(202 + i * 5, 162 + i * 12, 216 + i * 4, 158 + i * 12, 2, C(0x7c3b2b)); // шрам
-            foreach (int x in new[] { 122, 198 })
+            var c = new Canvas(320, 320); Col s = C(0xdca47c), sd = C(0xa86e4c), hair = C(0x8a7a6a), red = C(0xc0281e);
+            float j = scream ? 26 : 0;
+            c.Ellipse(160, 290 + j * .5f, 104, 34, sd); c.Ellipse(160, 286 + j * .5f, 98, 30, s);      // друге підборіддя
+            c.Ellipse(160, 172, 134, 136 + j * .2f, sd); c.Ellipse(160, 168, 128, 131 + j * .2f, s); // голова-куля
+            c.Ellipse(30, 180, 16, 25, sd); c.Ellipse(290, 180, 16, 25, sd); c.Ellipse(32, 180, 9, 16, C(0xc98a63));
+            c.Line(70, 268, 250, 268, 3, sd);
+            // лисина: блищить
+            c.Ellipse(78, 112, 14, 26, C(0xffffff, .38f)); c.Ellipse(250, 118, 9, 18, C(0xffffff, .25f));
+            if (scream) { c.Ellipse(124, 62, 46, 18, C(0xffffff, .5f)); c.Ellipse(118, 58, 20, 7, C(0xffffff, .7f)); }
+            c.Poly(hair, 34, 168, 52, 140, 60, 180, 40, 196); c.Poly(hair, 286, 168, 268, 140, 260, 180, 280, 196);   // залишки волосся над вухами
+            // пов'язка Рембо
+            c.Rect(36, 128, 248, 16, red); c.Rect(36, 128, 248, 3, C(0xe05040));
+            c.Poly(red, 280, 132, 318, 150, 312, 164, 278, 142); c.Poly(C(0x9e1f16), 282, 140, 316, 176, 304, 184, 278, 146);
+            c.Ellipse(80, 216, 30, 22, C(0xe08870, .7f)); c.Ellipse(240, 216, 30, 22, C(0xe08870, .7f));    // щоки-помідори
+            foreach (int x in new[] { 112, 208 })
             {
-                c.Ellipse(x, 168, 25, scream ? 24 : 16, C(0x2a1510)); c.Ellipse(x, 168, 22, scream ? 21 : 13, C(0xf3ead2));
-                float r = scream ? 6 : 8; c.Ellipse(x, 169, r + 3, r + 3, C(0xb3281c)); c.Ellipse(x, 169, r, r, C(0x080404)); c.Ellipse(x - 3, 166, 2.2f, 2.2f, C(0xffffff));
-                if (scream) for (int k = 0; k < 6; k++) { double a = k * 1.05 + .4; c.Line(x + 12 * (float)Math.Cos(a), 168 + 12 * (float)Math.Sin(a), x + 20 * (float)Math.Cos(a + .15), 168 + 19 * (float)Math.Sin(a + .15), 1.4f, C(0xc23a2c)); }
+                float h = scream ? 22 : 9;
+                c.Ellipse(x, 178, scream ? 24 : 17, h + 3, C(0x2a1510)); c.Ellipse(x, 178, scream ? 21 : 14, h, C(0xf3ead2));
+                c.Ellipse(x, 179, scream ? 7 : 5.5f, scream ? 7 : 5.5f, C(0x1a0a06)); c.Ellipse(x - 2, 176, 1.8f, 1.8f, C(0xffffff));
+                if (scream) for (int k = 0; k < 6; k++) { double a = k * 1.05 + .4; c.Line(x + 10 * (float)Math.Cos(a), 178 + 10 * (float)Math.Sin(a), x + 19 * (float)Math.Cos(a + .15), 178 + 18 * (float)Math.Sin(a + .15), 1.4f, C(0xc23a2c)); }
+                c.Ellipse(x, 192, 16, 5, C(0xc88a66, .8f));                                          // мішки під очима
             }
-            c.Poly(hair, 90, 136, 152, 154, 150, 166, 90, 148); c.Poly(hair, 230, 136, 168, 154, 170, 166, 230, 148); // брови
-            c.Poly(sd, 152, 168, 168, 168, 182, 208, 138, 208); c.Poly(C(0xdca37b), 155, 168, 165, 168, 172, 204, 148, 204);
+            c.Poly(C(0x5a4a3a), 78, 152, 146, 160, 146, 170, 80, 162); c.Poly(C(0x5a4a3a), 242, 152, 174, 160, 174, 170, 240, 162);
+            c.Ellipse(160, 212, 24, 19, sd); c.Ellipse(160, 210, 21, 16, C(0xe8a080)); c.Ellipse(153, 205, 6, 4, C(0xfad0b8));
             if (scream)
             {
-                c.Ellipse(160, 254, 52, 42, C(0x200505)); c.Ellipse(160, 278, 30, 16, C(0xa8343a));
-                for (int i = 0; i < 7; i++) { c.Rect(117 + i * 12.6f, 222 + Math.Abs(i - 3) * 3, 11, 17, i == 5 ? C(0xe2b33c) : C(0xf2ead0)); }
-                for (int i = 0; i < 5; i++) c.Rect(129 + i * 12.6f, 280 - Math.Abs(i - 2) * 2, 11, 12, C(0xe6dcbb));
+                c.Ellipse(160, 262, 56, 40 + j * .3f, C(0x200505)); c.Ellipse(160, 284, 32, 14, C(0xa8343a));
+                for (int i = 0; i < 7; i++) c.Rect(116 + i * 12.6f, 226 + Math.Abs(i - 3) * 3, 11, 15, i == 2 ? C(0xe2b33c) : C(0xf2ead0));
             }
-            else c.Line(132, 246, 188, 246, 6, C(0x5a2a20));
-            // вуса
-            c.Poly(hair, 160, 204, 108, 212, 52, 238, 30, 218, 34, 248, 78, 258, 128, 240, 160, 230, 192, 240, 242, 258, 286, 248, 290, 218, 268, 238, 212, 212);
-            for (int i = 0; i < 9; i++) { c.Line(152 - i * 11, 212 + i * 3, 146 - i * 11, 230 + i * 2.6f, 1.6f, C(0x6b4d33)); c.Line(168 + i * 11, 212 + i * 3, 174 + i * 11, 230 + i * 2.6f, 1.6f, C(0x6b4d33)); }
-            // кашкет
-            c.Poly(C(0x2f381d), 6, 62, 60, 22, 160, 6, 260, 22, 314, 62, 250, 104, 70, 104);
-            c.Poly(C(0x56643a), 14, 58, 64, 22, 160, 9, 256, 22, 306, 58, 246, 92, 74, 92);
-            c.Rect(72, 88, 176, 28, C(0x7d2018)); c.Line(74, 114, 246, 114, 4, C(0xe2b33c));
-            c.Ellipse(160, 82, 24, 24, C(0xb98a22)); c.Ellipse(160, 82, 19, 19, C(0xe8c154)); c.Rect(148, 78, 24, 6, C(0x7a5410)); c.Rect(157, 68, 6, 28, C(0x7a5410));
-            c.Poly(C(0x0d0d0d), 70, 116, 250, 116, 238, 142, 160, 152, 82, 142); c.Line(96, 126, 190, 132, 3, C(0x55575a));
+            else { c.Ellipse(160, 256, 26, 6, C(0x5a2a20)); c.Ellipse(160, 254, 22, 3, s); }
+            // вуса-щітка
+            c.Poly(C(0x4a3626), 160, 224, 118, 228, 96, 244, 112, 248, 140, 240, 160, 236, 180, 240, 208, 248, 224, 244, 202, 228);
+            var r = new Random(4); for (int i = 0; i < 70; i++) c.Ellipse(70 + r.Next(180), 236 + r.Next(50), .9f, .9f, C(0x7a5a46, .6f)); // щетина
+            c.Poly(C(0xbfe4ff, .85f), 262, 96, 270, 116, 262, 122, 254, 116); c.Ellipse(262, 116, 8, 8, C(0xbfe4ff, .85f));    // піт
+            // кашкет (у скримері злітає з лисини)
+            float cy = scream ? -66 : 0, cx = scream ? 18 : 0;
+            c.Poly(C(0x2f381d), 6 + cx, 50 + cy, 60 + cx, 12 + cy, 160 + cx, -4 + cy, 260 + cx, 12 + cy, 314 + cx, 50 + cy, 250 + cx, 90 + cy, 70 + cx, 90 + cy);
+            c.Poly(C(0x56643a), 14 + cx, 46 + cy, 64 + cx, 12 + cy, 160 + cx, 0 + cy, 256 + cx, 12 + cy, 306 + cx, 46 + cy, 246 + cx, 80 + cy, 74 + cx, 80 + cy);
+            c.Rect(72 + cx, 76 + cy, 176, 26, C(0x7d2018)); c.Line(74 + cx, 100 + cy, 246 + cx, 100 + cy, 4, C(0xe2b33c));
+            c.Ellipse(160 + cx, 70 + cy, 22, 22, C(0xb98a22)); c.Ellipse(160 + cx, 70 + cy, 17, 17, C(0xe8c154)); c.Rect(149 + cx, 67 + cy, 22, 6, C(0x7a5410)); c.Rect(157 + cx, 58 + cy, 6, 24, C(0x7a5410));
+            c.Poly(C(0x0d0d0d), 70 + cx, 102 + cy, 250 + cx, 102 + cy, 240 + cx, 126 + cy, 160 + cx, 134 + cy, 80 + cx, 126 + cy);
+            c.Line(96 + cx, 112 + cy, 190 + cx, 117 + cy, 3, C(0x55575a));
             return c;
         }
 
@@ -158,13 +196,13 @@ namespace PyatNaryadiv
         }
 
         // ---------- кабінет чергового ----------
-        public static Canvas Office(bool lightL, bool lightR, bool doorL, bool doorR, Who atL, Who atR, bool dark)
+        public static Canvas Office(bool lightL, bool lightR, bool doorL, bool doorR, Who atL, Who atR, bool dark, int med)
         {
             var c = new Canvas(W, H);
             c.Grad(0, 0, W, 200, C(0x6f7562), C(0x7c826a)); c.Grad(0, 170, W, 95, C(0x3f5a46), C(0x2c4233)); c.Rect(0, 168, W, 3, C(0x22322a));  // стіна, панель
             c.Grad(0, 262, W, 98, C(0x57442f), C(0x33271b));
             for (int i = -8; i <= 8; i++) c.Line(320 + i * 34, 262, 320 + i * 92, 360, 1.5f, C(0x2a1f15));
-            DoorWay(c, 34, lightL, doorL, atL); DoorWay(c, W - 34 - 118, lightR, doorR, atR);
+            DoorWay(c, 34, lightL, doorL, atL, med); DoorWay(c, W - 34 - 118, lightR, doorR, atR, med);
             // дошка оголошень
             c.Rect(214, 48, 212, 92, C(0x4c3420)); c.Rect(219, 53, 202, 82, C(0x8a6a44));
             c.Rect(226, 60, 78, 66, C(0xe6dcc0)); c.Blit(DrawColonelFace(), 240, 60, 50, 50); c.Rect(232, 113, 66, 3, C(0x8e2b1f)); c.Rect(238, 119, 54, 2, C(0x555555)); // портрет
@@ -193,7 +231,7 @@ namespace PyatNaryadiv
             return c;
         }
 
-        static void DoorWay(Canvas c, float x, bool light, bool closed, Who who)
+        static void DoorWay(Canvas c, float x, bool light, bool closed, Who who, int med)
         {
             c.Rect(x - 8, 62, 134, 222, C(0x2b2a24)); c.Rect(x, 70, 118, 214, C(0x050605));
             if (closed)
@@ -206,11 +244,12 @@ namespace PyatNaryadiv
             if (!light) return;
             c.Grad(x, 70, 118, 160, C(0x5a6350), C(0x3b4a3c)); c.Grad(x, 230, 118, 54, C(0x4e4130), C(0x2c241a)); c.Rect(x, 170, 118, 2, C(0x26332a));
             if (who == Who.None) return;
-            var t = new Canvas(118, 214); t.Blit(Figure(who), -4, 4, 126, 214, 1f); c.Blit(t, x, 70, 118, 214);
+            var f = Figure(who, med); float fw = 214f * f.W / f.H;                 // товстий полковник ледве влазить у проріз
+            var t = new Canvas(118, 214); t.Blit(f, (118 - fw) / 2, 4, fw, 214, 1f); c.Blit(t, x, 70, 118, 214);
         }
 
         // ---------- камери ----------
-        public static Canvas Room(int room, bool colonelHere, bool quarterHere, int drumStage)
+        public static Canvas Room(int room, bool colonelHere, bool quarterHere, int drumStage, int med)
         {
             var c = new Canvas(W, H); bool hall = room == NightSim.HallLeft || room == NightSim.HallRight;
             if (room == NightSim.Parade)
@@ -251,6 +290,30 @@ namespace PyatNaryadiv
                     for (int i = 0; i < 5; i++) { float x = 48 + i * 112; c.Rect(x, 40, 92, 100, C(0xc09a3c)); c.Rect(x + 5, 45, 82, 90, C(0x30281c)); c.Blit(DrawColonelFace(), x + 8, 50, 76, 76); } // усі портрети — його
                     for (int i = 0; i < 2; i++) { float x = 60 + i * 340; c.Rect(x, 226, 180, 70, C(0x4b3622)); c.Rect(x + 6, 206, 168, 24, C(0x9fc0c4, .45f)); for (int k = 0; k < 6; k++) c.Ellipse(x + 24 + k * 26, 220, 7, 7, C(0xe2b33c)); }
                 }
+                else if (room == NightSim.Toilet)
+                {
+                    c.Rect(0, 0, W, 240, C(0xc9d2cc)); for (int y = 0; y < 240; y += 22) c.Rect(0, y, W, 2, C(0x9aa6a0)); for (int x = 0; x < W; x += 22) c.Rect(x, 0, 2, 240, C(0x9aa6a0));
+                    c.Rect(0, 236, W, 124, C(0x6e7570)); for (int i = 0; i < 12; i++) c.Line(i * 60, 236, i * 60 - 40, 360, 2, C(0x575d59));
+                    for (int i = 0; i < 3; i++) { float x = 40 + i * 130; c.Rect(x, 70, 112, 210, C(0x6a8070)); c.Rect(x + 6, 76, 100, 198, C(0x7d9484)); c.Ellipse(x + 92, 176, 4, 4, C(0xc0c4c0)); }
+                    c.Rect(430, 70, 150, 92, C(0x8a9a9a)); c.Rect(436, 76, 138, 80, C(0x2a3a3e)); c.Line(450, 140, 560, 90, 2, C(0x6a8a8e));  // тріснуте дзеркало
+                    c.Rect(450, 176, 110, 26, C(0xe8ece8)); c.Rect(498, 202, 14, 56, C(0xd0d4d0)); c.Rect(500, 168, 8, 10, C(0xa0a4a0));
+                    c.Rect(560, 262, 40, 42, C(0x3a5a8a)); c.Line(592, 222, 576, 268, 3, C(0xc8ccd0)); for (int k = 0; k < 4; k++) c.Line(588 + k * 3, 214, 590 + k * 3, 226, 1.5f, C(0xc8ccd0)); // відро й виделка
+                }
+                else if (room == NightSim.Canteen)
+                {
+                    c.Rect(60, 60, 520, 96, C(0x5a4a36)); c.Rect(200, 72, 240, 70, C(0x1a1410)); c.Glow(320, 108, 140, 60, C(0xffd890), .5f);
+                    for (int i = 0; i < 3; i++) { float x = 228 + i * 70; c.Rect(x, 112, 54, 34, C(0x9aa0a4)); c.Ellipse(x + 27, 112, 27, 6, C(0xb8bcc0)); c.Ellipse(x + 27, 112, 22, 4, C(0x8a6a3a)); } // каструлі з гречкою
+                    c.Rect(60, 152, 520, 14, C(0x8c8f90));
+                    for (int r = 0; r < 2; r++) { float y = 238 + r * 56, x = 40 - r * 20; c.Rect(x, y, 560 + r * 40, 14, C(0xa88050)); c.Rect(x + 10, y + 14, 8, 34, C(0x3a3a38)); c.Rect(x + 540 + r * 40, y + 14, 8, 34, C(0x3a3a38)); for (int k = 0; k < 6; k++) { c.Ellipse(x + 50 + k * 92, y - 2, 14, 4, C(0xd8d8d0)); c.Ellipse(x + 50 + k * 92, y - 3, 9, 2.4f, C(0x8a6a3a)); } }
+                }
+                else if (room == NightSim.Armory)
+                {
+                    c.Rect(40, 40, 560, 170, C(0x3c3a30));
+                    for (int i = 0; i < 9; i++) { float x = 66 + i * 58; c.Line(x, 64, x, 188, 6, C(0x1c1c1a)); c.Poly(C(0x5a3a1e), x - 4, 160, x + 6, 160, x + 16, 196, x - 2, 196); c.Line(x + 3, 104, x + 14, 112, 5, C(0x1c1c1a)); c.Rect(x - 4, 116, 10, 26, C(0x2a2a26)); }
+                    c.Rect(40, 200, 560, 10, C(0x2a2218)); for (int i = 0; i < 12; i++) c.Rect(40, 40 + i * 14, 560, 1, C(0x2a2820, .5f));
+                    for (int i = 0; i < 3; i++) { float x = 140 + i * 130, y = 280 - (i == 1 ? 34 : 0); c.Rect(x, y, 110, 44, C(0x3f5530)); c.Rect(x, y + 16, 110, 8, C(0xd8b02c)); c.Rect(x + 4, y + 4, 102, 2, C(0x5a7444)); }
+                    for (int i = 0; i < 6; i++) c.Rect(36 + i * 112, 30, 6, 190, C(0x6a6c66));                                                                                 // ґрати
+                }
                 else // клуб
                 {
                     c.Rect(60, 30, 520, 180, C(0x1c0f0c)); for (int i = 0; i < 10; i++) { c.Rect(60 + i * 12, 30, 7, 190, C(0x8e1f19)); c.Rect(67 + i * 12, 30, 5, 190, C(0x5f120e)); c.Rect(461 + i * 12, 30, 7, 190, C(0x8e1f19)); c.Rect(468 + i * 12, 30, 5, 190, C(0x5f120e)); }
@@ -260,10 +323,22 @@ namespace PyatNaryadiv
                     else if (drumStage == 2) c.Blit(Figure(Who.Drum), 226, 24, 176, 300, .95f);
                 }
             }
-            if (colonelHere) { float fx = hall ? 250 : room == NightSim.Parade ? 210 : 236, h = hall ? 290 : 250; c.Blit(Figure(Who.Colonel), fx, H - h - 8, h * .59f, h, .85f); }
-            if (quarterHere) { float h = hall ? 270 : 230; c.Blit(Figure(Who.Quartermaster), colonelHere ? 400 : 340, H - h - 6, h * .59f, h, .85f); }
+            if (colonelHere) { var f = Figure(Who.Colonel, med); float h = hall ? 290 : 250, w = h * f.W / f.H, fx = (quarterHere ? 270 : 320) - w / 2 + (room * 37 % 120 - 60); c.Blit(f, fx, H - h - 8, w, h, .85f); }
+            if (quarterHere) { var f = Figure(Who.Quartermaster); float h = hall ? 270 : 230, w = h * f.W / f.H; c.Blit(f, colonelHere ? 400 : 330 - w / 2 + (room * 53 % 100 - 50), H - h - 6, w, h, .85f); }
             c.Multiply(new Col(.5f, .68f, .56f)); c.Vignette(1.05f); c.Grain(room + 10, .09f);
             for (int y = 0; y < H; y += 3) for (int x = 0; x < W; x++) { int k = (y * W + x) * 4; c.P[k] *= .82f; c.P[k + 1] *= .82f; c.P[k + 2] *= .82f; }
+            return c;
+        }
+
+        /// <summary>Лінії між кімнатами на мапі камер (2x, прозоре тло).</summary>
+        public static Canvas MapLines(float[] xs, float[] ys, float ox, float oy, float w, float h)
+        {
+            var c = new Canvas((int)(w * 2), (int)(h * 2)); Col ln = new Col(1, 1, 1, .6f);
+            for (int a = 0; a < NightSim.RoomCount; a++)
+                foreach (int b in NightSim.Links[a]) if (b > a) c.Line((xs[a] - ox) * 2, (ys[a] - oy) * 2, (xs[b] - ox) * 2, (ys[b] - oy) * 2, 5, ln);
+            int o = NightSim.RoomCount;
+            c.Line((xs[NightSim.HallLeft] - ox) * 2, (ys[NightSim.HallLeft] - oy) * 2, (xs[o] - ox) * 2, (ys[o] - oy) * 2, 5, ln);
+            c.Line((xs[NightSim.HallRight] - ox) * 2, (ys[NightSim.HallRight] - oy) * 2, (xs[o] - ox) * 2, (ys[o] - oy) * 2, 5, ln);
             return c;
         }
 

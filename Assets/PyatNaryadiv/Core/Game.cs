@@ -10,6 +10,7 @@ namespace PyatNaryadiv
     {
         void Image(string key, Func<Canvas> make, float x, float y, float w, float h, float alpha);
         void Preload(string key, Func<Canvas> make); // намалювати заздалегідь у фоні
+        void ClearPreload();                         // забути заготовки попередньої ночі
         void Fill(float x, float y, float w, float h, Col c);
         void Text(float x, float y, float w, float h, string s, int size, Col c, Align a, bool bold);
         void Play(Snd s, float volume);
@@ -25,8 +26,11 @@ namespace PyatNaryadiv
     public class Game
     {
         public const float VW = 1280, VH = 720;
-        static readonly string[] RoomNames = { "ПЛАЦ", "АУДИТОРІЯ", "КАПТЕРКА", "МУЗЕЙ СЛАВИ", "ЛІВИЙ КОРИДОР", "ПРАВИЙ КОРИДОР", "КЛУБ" };
-        static readonly float[] MapX = { 1082, 1150, 1186, 1014, 1014, 1150, 976 }, MapY = { 452, 506, 452, 506, 562, 562, 452 };
+        static readonly string[] RoomNames = { "ПЛАЦ", "АУДИТОРІЯ", "КАПТЕРКА", "МУЗЕЙ СЛАВИ", "ЛІВИЙ КОРИДОР", "ПРАВИЙ КОРИДОР", "КЛУБ", "ТУАЛЕТ", "ЇДАЛЬНЯ", "ЗБРОЙОВА" };
+        // лівий верхній кут кнопки кожної камери на мапі; останній елемент — кабінет
+        static readonly float[] MapX = { 1076, 1138, 1200, 1014, 1014, 1138, 952, 1200, 1138, 1014, 1076 },
+                                MapY = { 448, 500, 500, 500, 556, 556, 500, 556, 448, 448, 612 };
+        const float MapW = 52, MapH = 36, PanelX = 944, PanelY = 440, PanelW = 312, PanelH = 214;
         static readonly Col White = Col.Hex(0xf1ead6), Dim = Col.Hex(0xb8b29c), Gold = Col.Hex(0xe9bd4a), Red = Col.Hex(0xff6a50), Green = Col.Hex(0x8fe39a);
 
         struct Btn { public float X, Y, W, H; public Action Do; }
@@ -44,13 +48,14 @@ namespace PyatNaryadiv
         Who paperWho;
         int night = 1, saved = 1;
 
-        public Game(IHost h, int seed) { host = h; rng = new Random(seed); saved = Clamp(h.LoadNight()); night = saved; PreloadAll(); }
+        public Game(IHost h, int seed) { host = h; rng = new Random(seed); saved = Clamp(h.LoadNight()); night = saved; PreloadAll(night); }
         static int Clamp(int n) { return Math.Max(1, Math.Min(5, n)); }
 
         void Go(Screen s) { Screen = s; stateTime = 0; Paused = false; }
         public void StartNight(int n) { night = Clamp(n); host.Loop(Snd.Ambience, 0); Go(Screen.Briefing); host.Play(Snd.Speaker, .8f); }
         void BeginShift()
         {
+            host.ClearPreload(); PreloadAll(night);
             Sim = new NightSim(night, rng.Next()); say = ""; sayLeft = 0; speakerIn = 22; paperAnswerIn = -1; Go(Screen.Night); host.Loop(Snd.Ambience, 1);
         }
         void ToMenu() { host.Loop(Snd.Ambience, 0); host.Loop(Snd.Static, 0); host.Loop(Snd.Ring, 0); Sim = null; Go(Screen.Menu); }
@@ -95,6 +100,7 @@ namespace PyatNaryadiv
         {
             switch (e.Type)
             {
+                case Ev.Jingle: host.Play(Snd.Medals, .12f + .03f * night); break;
                 case Ev.Step: host.Play(e.Who == Who.Colonel ? Snd.Boots : Snd.Step, .3f); if (Sim.CamOpen) camNoise = 1; break;
                 case Ev.Arrived: host.Play(e.Who == Who.Colonel ? Snd.Boots : Snd.Step, .9f); if (Sim.CamOpen) camNoise = 1; break;
                 case Ev.Blocked:
@@ -143,7 +149,7 @@ namespace PyatNaryadiv
                     case "Space": Sim.ToggleCam(); break;
                     case "F": Sim.UsePaper(); break;
                     case "H": Sim.DropCall(); break;
-                    default: if (k.Length == 1 && k[0] >= '1' && k[0] <= '7') Sim.SelectCam(k[0] - '1'); break;
+                    default: if (k.Length == 1 && k[0] >= '0' && k[0] <= '9') Sim.SelectCam(k[0] == '0' ? 9 : k[0] - '1'); break;
                 }
                 return;
             }
@@ -211,7 +217,7 @@ namespace PyatNaryadiv
             host.Text(80, 80, 900, 80, Lines.Title, 66, White, Align.Left, true); host.Text(84, 160, 700, 40, Lines.Subtitle, 27, Gold, Align.Left, false);
             Button(84, 240, 320, 56, "НОВА ГРА", () => StartNight(1)); if (saved > 1) Button(84, 306, 320, 56, "ПРОДОВЖИТИ · НІЧ " + saved, () => StartNight(saved));
             Button(84, 372, 320, 56, "ВИЙТИ", host.Quit);
-            host.Text(84, 466, 640, 190, "A / D — двері      Q / E — світло в коридорі\nПробіл — камери, 1–7 — вибір камери\nF — показати довідку (раз за ніч)\nH — скинути дзвінок      Esc — пауза", 20, Dim, Align.Left, false);
+            host.Text(84, 466, 640, 190, "A / D — двері      Q / E — світло в коридорі\nПробіл — камери, 1–9 і 0 — вибір камери\nF — показати довідку (раз за ніч)\nH — скинути дзвінок      Esc — пауза", 20, Dim, Align.Left, false);
             host.Text(84, 668, 1000, 28, "Усі персонажі, кафедра та медалі вигадані. Медалі особливо.", 16, Dim, Align.Left, false);
         }
 
@@ -243,46 +249,50 @@ namespace PyatNaryadiv
             }
         }
 
-        void Office(bool ll, bool lr, bool dl, bool dr, Who a, Who b, bool dark, bool preload)
+        void Office(bool ll, bool lr, bool dl, bool dr, Who a, Who b, bool dark, bool preload, int med)
         {
-            string key = "office" + ll + lr + dl + dr + a + b + dark; Func<Canvas> f = () => Art.Office(ll, lr, dl, dr, a, b, dark);
+            if (a != Who.Colonel && b != Who.Colonel) med = 0;
+            string key = "office" + ll + lr + dl + dr + a + b + dark + med; Func<Canvas> f = () => Art.Office(ll, lr, dl, dr, a, b, dark, med);
             if (preload) host.Preload(key, f); else Full(key, f);
         }
-        void Room(int cam, bool c, bool q, int d, bool preload)
+        void Room(int cam, bool c, bool q, int d, bool preload, int med)
         {
-            string key = "room" + cam + c + q + d; Func<Canvas> f = () => Art.Room(cam, c, q, d);
+            if (!c) med = 0;
+            string key = "room" + cam + c + q + d + med; Func<Canvas> f = () => Art.Room(cam, c, q, d, med);
             if (preload) host.Preload(key, f); else Full(key, f);
         }
-        void PreloadAll() // щоб гра не смикалась, коли вперше вмикаєш світло чи камеру
+        void PreloadAll(int m) // щоб гра не смикалась, коли вперше вмикаєш світло чи камеру
         {
             host.Preload("menu", Art.Menu);
             for (int i = 0; i < 3; i++) { int n = i; host.Preload("static" + n, () => Art.Static(n + 1)); }
             const Who no = Who.None, C = Who.Colonel, Q = Who.Quartermaster;
             foreach (var w in new[] { C, Q, Who.Drum }) { var k = w; host.Preload("scare" + k, () => Art.Scare(k)); }
-            for (int m = 0; m < 4; m++)
+            for (int x = 0; x < 4; x++)
             {
-                bool dl = (m & 1) != 0, dr = (m & 2) != 0;
-                Office(false, false, dl, dr, no, no, false, true); Office(true, false, dl, dr, no, no, false, true); Office(false, true, dl, dr, no, no, false, true);
-                if (!dl) Office(true, false, dl, dr, C, no, false, true);
-                if (!dr) { Office(false, true, dl, dr, no, C, false, true); Office(false, true, dl, dr, no, Q, false, true); }
+                bool dl = (x & 1) != 0, dr = (x & 2) != 0;
+                Office(false, false, dl, dr, no, no, false, true, m); Office(true, false, dl, dr, no, no, false, true, m); Office(false, true, dl, dr, no, no, false, true, m);
+                if (!dl) Office(true, false, dl, dr, C, no, false, true, m);
+                if (!dr) { Office(false, true, dl, dr, no, C, false, true, m); Office(false, true, dl, dr, no, Q, false, true, m); }
             }
-            Office(false, false, false, false, no, no, true, true);
-            for (int i = 0; i < 7; i++)
+            Office(false, false, false, false, no, no, true, true, m);
+            var qRooms = new[] { NightSim.Storage, NightSim.Canteen, NightSim.Classroom, NightSim.Toilet, NightSim.HallRight };
+            for (int i = 0; i < NightSim.RoomCount; i++)
             {
-                Room(i, false, false, 0, true);
-                if (i != NightSim.Storage && i != NightSim.Club) Room(i, true, false, 0, true);
-                if (i == NightSim.Storage || i == NightSim.Classroom || i == NightSim.HallRight) Room(i, false, true, 0, true);
-                if (i == NightSim.Classroom || i == NightSim.HallRight) Room(i, true, true, 0, true);
+                Room(i, false, false, 0, true, m); Room(i, true, false, 0, true, m);
+                if (Array.IndexOf(qRooms, i) >= 0) { Room(i, false, true, 0, true, m); Room(i, true, true, 0, true, m); }
             }
-            for (int d = 1; d < 4; d++) Room(NightSim.Club, false, false, d, true);
+            for (int d = 1; d < 4; d++) { Room(NightSim.Club, false, false, d, true, m); Room(NightSim.Club, true, false, d, true, m); }
+            host.Preload("maplines", () => Art.MapLines(MapCX(), MapCY(), PanelX, PanelY, PanelW, PanelH));
             host.Preload("morning", Art.Morning);
         }
+        static float[] MapCX() { var a = new float[MapX.Length]; for (int i = 0; i < a.Length; i++) a[i] = MapX[i] + MapW / 2; return a; }
+        static float[] MapCY() { var a = new float[MapY.Length]; for (int i = 0; i < a.Length; i++) a[i] = MapY[i] + MapH / 2; return a; }
 
         void DrawOffice()
         {
             var s = Sim; bool ll = s.LightL, lr = s.LightR, dl = s.DoorL, dr = s.DoorR, dark = s.PowerOut;
             Who a = ll && !dl ? s.AtDoor(true) : Who.None, b = lr && !dr ? s.AtDoor(false) : Who.None;
-            Office(ll, lr, dl, dr, a, b, dark, false);
+            Office(ll, lr, dl, dr, a, b, dark, false, night);
             if (dark) { host.Fill(0, 0, VW, VH, new Col(0, 0, 0, .25f + .25f * (float)Math.Sin(clock * 3))); return; }
             host.Text(638, 134, 176, 104, "А ТИ\nСЛУЖИВ?", 29, Col.Hex(0x8e1f19), Align.Center, true); // плакат
             // силует за зачиненими дверима не видно: лише напис зі світлом
@@ -297,18 +307,18 @@ namespace PyatNaryadiv
         {
             var s = Sim; int cam = s.Cam; bool c = s.Colonel.Room == cam, q = s.Quarter.Level > 0 && s.Quarter.Room == cam;
             int d = cam != NightSim.Club ? 0 : s.DrumRun >= 0 ? 3 : s.DrumSecondsTotal <= 0 || s.Drum < .4f ? 0 : s.Drum < .75f ? 1 : 2;
-            Room(cam, c, q, d, false); Noise(.07f + camNoise * .8f);
+            Room(cam, c, q, d, false, night); Noise(.07f + camNoise * .8f);
             host.Text(0, 22, VW, 40, "КАМ " + (cam + 1) + " · " + RoomNames[cam], 26, White, Align.Center, true);
             if ((int)(clock * 1.5f) % 2 == 0) host.Text(30, 84, 200, 30, "● ЗАПИС", 19, Red, Align.Left, true);
             if (s.DrumSecondsTotal > 0)
             {
-                host.Text(944, 388, 300, 24, "Оркестр" + (s.Drum > .75f ? ": ДИВИСЬ У КЛУБ!" : ""), 17, s.Drum > .75f ? Red : Dim, Align.Left, true);
-                host.Fill(944, 416, 300, 12, new Col(0, 0, 0, .7f)); host.Fill(944, 416, 300 * Math.Min(1, s.Drum), 12, s.Drum > .75f ? Red : Gold);
+                host.Text(944, 392, 300, 24, "Оркестр" + (s.Drum > .75f ? ": ДИВИСЬ У КЛУБ!" : ""), 17, s.Drum > .75f ? Red : Dim, Align.Left, true);
+                host.Fill(944, 418, 300, 12, new Col(0, 0, 0, .7f)); host.Fill(944, 418, 300 * Math.Min(1, s.Drum), 12, s.Drum > .75f ? Red : Gold);
             }
-            host.Fill(944, 438, 312, 222, new Col(0, 0, 0, .6f)); Col ln = new Col(1, 1, 1, .35f);
-            host.Fill(1038, 474, 148, 3, ln); host.Fill(1044, 474, 3, 130, ln); host.Fill(1180, 474, 3, 130, ln); host.Fill(1044, 628, 139, 3, ln); host.Fill(1044, 590, 3, 40, ln); host.Fill(1180, 590, 3, 40, ln);
-            for (int i = 0; i < 7; i++) { int k = i; Button(MapX[i], MapY[i], 62, 44, (i + 1).ToString(), () => s.SelectCam(k), i == cam); }
-            host.Fill(1086, 614, 56, 32, Col.Hex(0x3f5a46)); host.Text(1086, 614, 56, 32, "ТИ", 17, White, Align.Center, true);
+            host.Fill(PanelX, PanelY, PanelW, PanelH, new Col(0, 0, 0, .6f));
+            host.Image("maplines", () => Art.MapLines(MapCX(), MapCY(), PanelX, PanelY, PanelW, PanelH), PanelX, PanelY, PanelW, PanelH, 1);
+            for (int i = 0; i < NightSim.RoomCount; i++) { int k = i; Button(MapX[i], MapY[i], MapW, MapH, (i + 1).ToString(), () => s.SelectCam(k), i == cam, true, 19); }
+            int o = NightSim.RoomCount; host.Fill(MapX[o], MapY[o], MapW, MapH - 4, Col.Hex(0x3f5a46)); host.Text(MapX[o], MapY[o], MapW, MapH - 4, "ТИ", 17, White, Align.Center, true);
             Button(440, 652, 400, 44, "Закрити камери [Пробіл]", s.ToggleCam, false, true, 19);
         }
     }

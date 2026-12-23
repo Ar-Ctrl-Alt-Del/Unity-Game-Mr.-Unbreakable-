@@ -13,7 +13,7 @@ namespace PyatNaryadiv
     public class UnityHost : MonoBehaviour, IHost
     {
         const string SaveKey = "PyatNaryadiv.Night";
-        const int MaxTextures = 96;
+        const int MaxTextures = 160;
 
         // Малювання йде у фоновому потоці, у відеопам'ять картинка вантажиться вже готова.
         struct Pixels { public int W, H; public Color32[] Data; }
@@ -62,10 +62,25 @@ namespace PyatNaryadiv
         void Worker()
         {
             KeyValuePair<string, Func<Canvas>> job;
-            while (!stopped && jobs.TryDequeue(out job)) ready[job.Key] = Convert(job.Value());
+            while (!stopped)
+            {
+                if (jobs.TryDequeue(out job)) ready[job.Key] = Convert(job.Value());
+                else Thread.Sleep(20);
+            }
         }
         void OnDestroy() { stopped = true; }
-        public void Preload(string key, Func<Canvas> make) { jobs.Enqueue(new KeyValuePair<string, Func<Canvas>>(key, make)); }
+        readonly HashSet<string> requested = new HashSet<string>();
+        public void Preload(string key, Func<Canvas> make)
+        {
+            if (textures.ContainsKey(key) || !requested.Add(key)) return;
+            jobs.Enqueue(new KeyValuePair<string, Func<Canvas>>(key, make));
+        }
+        public void ClearPreload()
+        {
+            KeyValuePair<string, Func<Canvas>> j;
+            while (jobs.TryDequeue(out j)) { }
+            ready.Clear(); requested.Clear();
+        }
 
         void Update() { game.Tick(Mathf.Min(Time.deltaTime, 0.1f)); }
 
@@ -98,7 +113,7 @@ namespace PyatNaryadiv
 
         static string KeyName(KeyCode k)
         {
-            if (k >= KeyCode.Alpha1 && k <= KeyCode.Alpha7) return ((int)(k - KeyCode.Alpha0)).ToString();
+            if (k >= KeyCode.Alpha0 && k <= KeyCode.Alpha9) return ((int)(k - KeyCode.Alpha0)).ToString();
             switch (k)
             {
                 case KeyCode.A: case KeyCode.D: case KeyCode.Q: case KeyCode.E: case KeyCode.F: case KeyCode.H: return k.ToString();
