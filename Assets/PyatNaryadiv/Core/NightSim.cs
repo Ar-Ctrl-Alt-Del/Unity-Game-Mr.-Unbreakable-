@@ -3,11 +3,12 @@ using System.Collections.Generic;
 
 namespace PyatNaryadiv
 {
-    public enum Who { None, Colonel, Quartermaster, Drum }
+    public enum Who { None, Colonel, Quartermaster, Drum, Sergeant }
     public enum Ev { Step, Arrived, Blocked, DoorToggle, LightToggle, CamToggle, CamSwitch, Ring, PhoneDropped, PhoneMissed,
-                     PaperUsed, PaperWasted, DrumRun, Hour, PowerOut, Caught, Won, Jingle }
+                     PaperUsed, PaperWasted, DrumRun, Hour, PowerOut, Caught, Won, Jingle,
+                     Order, OrderDone, OrderFailed, NormFailed, Leave, Return, DeskOk, DeskWrong, WorkTick, Shout, SgtCheck, SgtGone }
 
-    public struct GameEvent { public Ev Type; public Who Who; public bool Left; }
+    public struct GameEvent { public Ev Type; public Who Who; public bool Left; public int Kind; }
 
     /// <summary>Ворог, що блукає кімнатами. Коли стоїть біля дверей, Room == -1.</summary>
     public class Enemy
@@ -22,6 +23,15 @@ namespace PyatNaryadiv
         public float Purpose;           // шанс іти саме до тебе, а не куди заманеться
     }
 
+    /// <summary>Наказ посеред ночі. Room == -1: виконується за столом (послідовність клавіш на норматив).</summary>
+    public class Quest
+    {
+        public int Id, Room;
+        public float Deadline, Progress, NormLeft;
+        public int[] Seq; public int SeqPos;
+        public bool Desk { get { return Room < 0; } }
+    }
+
     /// <summary>Уся логіка однієї ночі. Нічого не знає про Unity, тому баланс легко міняти саме тут.</summary>
     public class NightSim
     {
@@ -30,9 +40,14 @@ namespace PyatNaryadiv
         public const float MovePeriod = 4.5f;          // середній час між спробами зробити крок
         public const float DrainIdle = 0.15f;          // % енергії за секунду, коли все вимкнено
         public const float DrainPerDevice = 0.17f;     // + за кожні двері, світло, камеру
-        static readonly int[] ColonelLevel = { 6, 8, 10, 12, 14 };
-        static readonly int[] QuarterLevel = { 0, 5, 7, 9, 11 };
+        static readonly int[] ColonelLevel = { 6, 8, 9, 10, 12 };
+        static readonly int[] QuarterLevel = { 0, 5, 6, 8, 10 };
         static readonly float[] DrumSeconds = { 0, 75, 62, 52, 44 }; // за скільки оркестр заведеться без нагляду, 0 = вимкнено
+        static readonly float[] PhoneSeconds = { 5f, 4.5f, 4f, 3.5f, 3f }; // скільки дзвонить телефон, доки не з'їсть енергію
+        public const float OrderSeconds = 90f;         // скільки часу на виконання наказу
+        public const float SgtGrace = 2.5f, SgtWatch = 4f; // сержант: час, щоб усе вимкнути, і скільки сидіти в темряві
+        /// <summary>Накази: кімната, де їх виконувати (-1 = за столом). Назви в Lines.Orders.</summary>
+        public static readonly int[] OrderRooms = { 0, 7, 8, 3, -1, -1, -1, 2, 9 };
 
         // ---- КАРТА ----
         public const int Parade = 0, Classroom = 1, Storage = 2, Museum = 3, HallLeft = 4, HallRight = 5, Club = 6,
@@ -69,8 +84,16 @@ namespace PyatNaryadiv
         public readonly Queue<GameEvent> Events = new Queue<GameEvent>();
 
         readonly Random rng;
-        float phoneIn, jingleIn = 4;
-        int lastHour;
+        float phoneIn, jingleIn = 4, orderIn, sgtIn, sgtGrace = -1, sgtCheck = -1;
+        int lastHour, lastOrder = -1;
+        public Quest Order;                            // поточний наказ або null
+        public int AwayRoom = -1;                      // >=0: ти вийшов з кабінету виконувати наказ
+        public bool DeskActive;                        // виконуєш наказ за столом
+        public bool Away { get { return AwayRoom >= 0; } }
+        public bool Busy { get { return Away || DeskActive; } }
+        public float SgtGraceLeft { get { return sgtGrace; } }
+        public float SgtCheckLeft { get { return sgtCheck; } }
+        public float NormSeconds { get { return 11f - Night; } }
 
         public NightSim(int night, int seed)
         {
@@ -91,6 +114,8 @@ namespace PyatNaryadiv
             Colonel.Room = Night == 1 ? Parade : FarRoom(Colonel);
             Quarter.Room = Storage;
             phoneIn = Night == 1 ? 110f : Rnd(35, 60);
+            orderIn = Night == 1 ? 60f : Rnd(30, 55);
+            sgtIn = Rnd(50, 80);
         }
 
         static bool[] Rooms(params int[] r) { var a = new bool[RoomCount]; foreach (int i in r) a[i] = true; return a; }
@@ -110,7 +135,7 @@ namespace PyatNaryadiv
         }
 
         float Rnd(float a, float b) { return a + (float)rng.NextDouble() * (b - a); }
-        void Emit(Ev t, Who w = Who.None, bool left = false) { Events.Enqueue(new GameEvent { Type = t, Who = w, Left = left }); }
+        void Emit(Ev t, Who w = Who.None, bool left = false, int kind = 0) { Events.Enqueue(new GameEvent { Type = t, Who = w, Left = left, Kind = kind }); }
 
         /// <summary>Випадкова дальня кімната (3 кроки від тебе), куди відходять після невдачі.</summary>
         int FarRoom(Enemy e)
@@ -132,7 +157,7 @@ namespace PyatNaryadiv
         }
 
         // ---- дії гравця ----
-        bool Locked { get { return Over || PowerOut; } }
+        bool Locked { get { return Over || PowerOut || Busy; } }
         public void ToggleDoor(bool left)
         {
             if (Locked) return;
@@ -158,7 +183,7 @@ namespace PyatNaryadiv
         }
         public void DropCall()
         {
-            if (Locked || PhoneLeft < 0) return;
+            if (Over || PowerOut || Away || PhoneLeft < 0) return;
             PhoneLeft = -1; phoneIn = Rnd(45, 80); Emit(Ev.PhoneDropped);
         }
         /// <summary>Довідка: раз за ніч відсилає всіх, хто стоїть біля дверей.</summary>
@@ -170,6 +195,104 @@ namespace PyatNaryadiv
             if (Quarter.AtDoor) { who = Who.Quartermaster; SendAway(Quarter); Quarter.MoveTimer = 12; }
             if (Colonel.AtDoor) { who = Who.Colonel; SendAway(Colonel); Colonel.MoveTimer = 12; }
             Emit(who == Who.None ? Ev.PaperWasted : Ev.PaperUsed, who);
+        }
+
+        // ---- накази ----
+        public void StartOrder()
+        {
+            if (Locked || Order == null) return;
+            CamOpen = LightL = LightR = false;
+            if (Order.Desk)
+            {
+                DeskActive = true; Order.SeqPos = 0; Order.NormLeft = NormSeconds;
+                Order.Seq = new int[6 + Night]; for (int i = 0; i < Order.Seq.Length; i++) Order.Seq[i] = rng.Next(4);
+                Emit(Ev.Leave, Who.None, false, -1);
+            }
+            else { AwayRoom = Order.Room; Emit(Ev.Leave, Who.None, false, Order.Room); }
+        }
+        /// <summary>Стрілка за столом: 0 вгору, 1 вправо, 2 вниз, 3 вліво.</summary>
+        public void DeskKey(int dir)
+        {
+            if (!DeskActive || Over) return;
+            if (dir == Order.Seq[Order.SeqPos]) { Order.SeqPos++; Emit(Ev.DeskOk); }
+            else { Order.SeqPos = 0; Emit(Ev.DeskWrong); }
+            if (Order.SeqPos >= Order.Seq.Length) { DeskActive = false; Complete(); }
+        }
+        /// <summary>Одне натискання роботи на виїзному наказі.</summary>
+        public void Work()
+        {
+            if (!Away || Over) return;
+            Order.Progress += 0.025f; Emit(Ev.WorkTick);
+            if (Order.Progress >= 1) { AwayRoom = -1; Emit(Ev.Return); Complete(); }
+        }
+        public void GoBack()
+        {
+            if (!Away || Over) return;
+            AwayRoom = -1; Emit(Ev.Return);
+        }
+        void Complete()
+        {
+            int k = rng.Next(3);
+            if (k == 0) Power = Math.Min(100, Power + 12);
+            else if (k == 1) Papers++;
+            else { Colonel.Level = Math.Max(2, Colonel.Level - 3); if (!Colonel.AtDoor) { SendAway(Colonel); Colonel.MoveTimer = 20; } }
+            EndOrder(); Emit(Ev.OrderDone, Who.None, false, k);
+        }
+        void Fail(bool norm)
+        {
+            DeskActive = false; AwayRoom = -1;
+            int k = rng.Next(DrumSecondsTotal > 0 ? 3 : 2);
+            if (k == 0) Power -= 10;
+            else if (k == 1) Colonel.Level += 2;
+            else Drum = Math.Min(.9f, Drum + .35f);
+            EndOrder(); Emit(norm ? Ev.NormFailed : Ev.OrderFailed, Who.None, false, k);
+        }
+        void EndOrder() { Order = null; orderIn = Rnd(60, 100); }
+
+        void TickOrder(float dt)
+        {
+            if (Order == null)
+            {
+                orderIn -= dt;
+                if (orderIn > 0 || Time > HourSeconds * 5.6f) return;
+                int id; do id = rng.Next(OrderRooms.Length); while (id == lastOrder);
+                if (DrumSecondsTotal <= 0 && OrderRooms[id] < 0 && rng.NextDouble() < .5) id = 0;
+                lastOrder = id;
+                Order = new Quest { Id = id, Room = OrderRooms[id], Deadline = OrderSeconds };
+                Emit(Ev.Order, Who.None, false, id);
+                return;
+            }
+            Order.Deadline -= dt;
+            if (DeskActive) { Order.NormLeft -= dt; if (Order.NormLeft <= 0) { Fail(true); return; } }
+            else if (Order.Deadline <= 0 && !Away) { Fail(false); return; }
+            if (Away)
+            {
+                if (Colonel.Room == AwayRoom) Catch(Who.Colonel, false);
+                else if (Quarter.Level > 0 && Quarter.Room == AwayRoom) Catch(Who.Quartermaster, false);
+            }
+        }
+
+        /// <summary>Сержант Відбій: кричить, і тоді світло та камери мають бути вимкнені.</summary>
+        void TickSergeant(float dt)
+        {
+            if (Night < 3) return;
+            if (sgtCheck >= 0)
+            {
+                if (LightL || LightR || CamOpen) { Catch(Who.Sergeant, false); return; }
+                sgtCheck -= dt;
+                if (sgtCheck < 0) { sgtIn = Rnd(70, 110) - Night * 6; Emit(Ev.SgtGone, Who.Sergeant); }
+                return;
+            }
+            if (sgtGrace >= 0)
+            {
+                sgtGrace -= dt;
+                if (sgtGrace < 0) { sgtCheck = SgtWatch; Emit(Ev.SgtCheck, Who.Sergeant); }
+                return;
+            }
+            sgtIn -= dt;
+            if (sgtIn > 0) return;
+            if (Away) { sgtIn = 5; return; }
+            sgtGrace = SgtGrace; Emit(Ev.Shout, Who.Sergeant);
         }
 
         // ---- час ----
@@ -196,12 +319,15 @@ namespace PyatNaryadiv
             TickEnemy(Colonel, dt);
             if (!Over) TickEnemy(Quarter, dt);
             if (!Over) TickDrum(dt);
+            if (!Over) TickOrder(dt);
+            if (!Over) TickSergeant(dt);
             TickJingle(dt);
 
             if (Power <= 0 && !Over)
             {
                 Power = 0; PowerOut = true; OutTimer = Rnd(8, 18);
                 DoorL = DoorR = LightL = LightR = CamOpen = false; PhoneLeft = -1;
+                DeskActive = false; AwayRoom = -1; sgtGrace = sgtCheck = -1; Order = null; orderIn = 9999;
                 Emit(Ev.PowerOut);
             }
         }
@@ -224,7 +350,7 @@ namespace PyatNaryadiv
                 return;
             }
             phoneIn -= dt;
-            if (phoneIn <= 0) { PhoneLeft = 8; Emit(Ev.Ring); }
+            if (phoneIn <= 0) { PhoneLeft = PhoneSeconds[Night - 1]; Emit(Ev.Ring); }
         }
 
         void TickEnemy(Enemy e, float dt)
@@ -232,6 +358,7 @@ namespace PyatNaryadiv
             if (e.Level <= 0) return;
             if (e.AtDoor)
             {
+                if (sgtGrace >= 0 || sgtCheck >= 0) return; // під час відбою всі біля дверей стоять струнко й чекають
                 e.DoorTimer -= dt;
                 if (e.DoorTimer > 0) return;
                 bool closed = e.DoorLeft ? DoorL : DoorR;
@@ -297,6 +424,6 @@ namespace PyatNaryadiv
             if (Drum >= 1) { DrumRun = 4.5f; Emit(Ev.DrumRun, Who.Drum, true); }
         }
 
-        void Catch(Who w, bool left) { Over = true; Killer = w; CamOpen = false; Emit(Ev.Caught, w, left); }
+        void Catch(Who w, bool left) { Over = true; Killer = w; CamOpen = false; DeskActive = false; Emit(Ev.Caught, w, left, Away ? 1 : 0); }
     }
 }

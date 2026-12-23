@@ -2,7 +2,7 @@ using System;
 
 namespace PyatNaryadiv
 {
-    public enum Snd { Step, Boots, Door, Click, CamOn, Static, Ring, Knock, Scream, PowerDown, Win, Drums, Ambience, Paper, Speaker, Medals }
+    public enum Snd { Step, Boots, Door, Click, CamOn, Static, Ring, Knock, Scream, PowerDown, Win, Drums, Ambience, Paper, Speaker, Medals, Whistle }
 
     /// <summary>Звуки без файлів: прості синтезовані хвилі.</summary>
     public static class Synth
@@ -13,6 +13,7 @@ namespace PyatNaryadiv
             switch (s)
             {
                 case Snd.Medals: return Tinkle();
+                case Snd.Whistle: return Gen(1.3f, (t, r) => t < 1.1f ? (Sin(2900 + 120 * Sin(28, t), t) * .5f + r * .08f) * Math.Min(1, t * 40) * (1 - t / 1.1f * .5f) : 0);
                 case Snd.Step: return Hits(.7f, .28f, 70, .35f, 2);
                 case Snd.Boots: return Hits(1.1f, .24f, 85, .6f, 4);
                 case Snd.Knock: return Hits(.8f, .2f, 120, .9f, 3);

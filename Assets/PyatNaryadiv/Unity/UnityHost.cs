@@ -116,7 +116,11 @@ namespace PyatNaryadiv
             if (k >= KeyCode.Alpha0 && k <= KeyCode.Alpha9) return ((int)(k - KeyCode.Alpha0)).ToString();
             switch (k)
             {
-                case KeyCode.A: case KeyCode.D: case KeyCode.Q: case KeyCode.E: case KeyCode.F: case KeyCode.H: return k.ToString();
+                case KeyCode.A: case KeyCode.D: case KeyCode.Q: case KeyCode.E: case KeyCode.F: case KeyCode.H: case KeyCode.R: case KeyCode.W: case KeyCode.S: return k.ToString();
+                case KeyCode.UpArrow: return "Up";
+                case KeyCode.DownArrow: return "Down";
+                case KeyCode.LeftArrow: return "Left";
+                case KeyCode.RightArrow: return "Right";
                 case KeyCode.Space: return "Space";
                 case KeyCode.Return: case KeyCode.KeypadEnter: return "Enter";
                 case KeyCode.Escape: return "Escape";

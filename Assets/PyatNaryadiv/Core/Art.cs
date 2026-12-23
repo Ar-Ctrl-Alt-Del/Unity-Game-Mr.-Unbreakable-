@@ -185,12 +185,56 @@ namespace PyatNaryadiv
             return c;
         }
 
+        /// <summary>Сержант Відбій: довге сонне обличчя, нічний ковпак поверх пілотки, свисток.</summary>
+        public static Canvas DrawSergeantFace(bool scream = false)
+        {
+            var c = new Canvas(320, 320); Col s = C(0xcfa98a), sd = C(0x9a7258);
+            float j = scream ? 40 : 0;
+            c.Poly(sd, 92, 110, 228, 110, 236, 230, 206, 300 + j * .5f, 114, 300 + j * .5f, 84, 230);
+            c.Poly(s, 98, 108, 222, 108, 228, 228, 200, 292 + j * .5f, 120, 292 + j * .5f, 92, 228);
+            c.Ellipse(86, 186, 11, 22, sd); c.Ellipse(234, 186, 11, 22, sd);
+            foreach (int x in new[] { 130, 190 })
+            {
+                c.Ellipse(x, 168, 20, 15, C(0x7a5a6a, .55f));                                   // синці від недосипу
+                float h = scream ? 18 : 4;
+                c.Ellipse(x, 162, 16, h + 2, C(0x2a1510)); c.Ellipse(x, 162, 14, h, C(0xf0e8d0));
+                if (scream) { c.Ellipse(x, 163, 6, 6, C(0x0a0606)); c.Ellipse(x - 2, 160, 1.6f, 1.6f, C(0xffffff)); }
+                c.Line(x - 18, scream ? 132 : 148, x + 18, scream ? 136 : 146, 5, C(0x4a3a2a));
+            }
+            c.Poly(sd, 152, 168, 168, 168, 176, 222, 144, 222); c.Poly(C(0xdcb898), 155, 170, 165, 170, 170, 218, 150, 218);
+            if (scream)
+            {
+                c.Ellipse(160, 264, 38, 50, C(0x1c0606)); c.Ellipse(160, 290, 22, 14, C(0xa8343a));
+                c.Rect(140, 222, 40, 12, C(0xf0e6c4));
+                // свисток вилітає з рота
+                c.Rect(222, 230, 70, 26, C(0xc8ccd0)); c.Ellipse(290, 243, 22, 22, C(0xb0b4b8)); c.Rect(222, 238, 70, 4, C(0xffffff, .6f));
+                for (int k = 0; k < 4; k++) c.Line(300 + k * 2, 214 - k * 12, 318, 200 - k * 16, 3, C(0xfff0a0));
+            }
+            else
+            {
+                c.Line(140, 250, 180, 250, 5, C(0x5a2a20));
+                c.Rect(170, 240, 56, 18, C(0xc8ccd0)); c.Ellipse(226, 249, 15, 15, C(0xb0b4b8)); c.Rect(170, 244, 56, 3, C(0xffffff, .6f));
+                c.Line(226, 262, 240, 310, 2, C(0xd0c070));                                      // ланцюжок
+            }
+            var r = new Random(9); for (int i = 0; i < 50; i++) c.Ellipse(110 + r.Next(100), 236 + r.Next(50), .9f, .9f, C(0x6a5040, .6f));
+            // пілотка й смугастий нічний ковпак поверх неї
+            c.Poly(C(0x484222), 84, 112, 100, 70, 220, 70, 236, 112);
+            for (int i = 0; i < 6; i++)
+            {
+                float y0 = 74 - i * 16, y1 = y0 - 16, x0 = 100 + i * 9, x1 = 220 - i * 6, sx = i * 8;
+                c.Poly(C(i % 2 == 0 ? 0xe8e0d0 : 0x3a5a8a), x0 + sx * .3f, y0, x1 + sx, y0, x1 - 6 + sx * 1.3f, y1, x0 + 9 + sx * .5f, y1);
+            }
+            c.Poly(C(0xe8e0d0), 170, -20, 230, -18, 290, 40, 280, 52, 210, 8);
+            c.Ellipse(286, 52, 16, 16, C(0xffffff));                                              // помпон
+            return c;
+        }
+
         // ---------- скримери ----------
         public static Canvas Scare(Who w)
         {
             var c = new Canvas(W, H); c.Rect(0, 0, W, H, C(0x120303));
             for (int i = 0; i < 26; i++) { double a = i * Math.PI / 13; c.Poly(C(0x4a0a08), 320, 180, 320 + 480 * (float)Math.Cos(a), 180 + 480 * (float)Math.Sin(a), 320 + 480 * (float)Math.Cos(a + .1), 180 + 480 * (float)Math.Sin(a + .1)); }
-            var f = w == Who.Colonel ? DrawColonelFace(true) : w == Who.Quartermaster ? DrawQuarterFace(true) : DrawDrumFace(true);
+            var f = w == Who.Colonel ? DrawColonelFace(true) : w == Who.Quartermaster ? DrawQuarterFace(true) : w == Who.Sergeant ? DrawSergeantFace(true) : DrawDrumFace(true);
             c.Blit(f, 135, -6, 370, 370); c.Glow(320, 260, 300, 240, C(0xff7040), .35f); c.Vignette(.75f); c.Grain(5, .07f);
             return c;
         }

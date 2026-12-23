@@ -56,7 +56,7 @@ namespace PyatNaryadiv
         void BeginShift()
         {
             host.ClearPreload(); PreloadAll(night);
-            Sim = new NightSim(night, rng.Next()); say = ""; sayLeft = 0; speakerIn = 22; paperAnswerIn = -1; Go(Screen.Night); host.Loop(Snd.Ambience, 1);
+            Sim = new NightSim(night, rng.Next()); say = ""; sayLeft = 0; speakerIn = 30; paperAnswerIn = -1; Go(Screen.Night); host.Loop(Snd.Ambience, 1);
         }
         void ToMenu() { host.Loop(Snd.Ambience, 0); host.Loop(Snd.Static, 0); host.Loop(Snd.Ring, 0); Sim = null; Go(Screen.Menu); }
 
@@ -77,7 +77,7 @@ namespace PyatNaryadiv
             speakerIn -= dt;
             if (speakerIn <= 0 && !Sim.PowerOut)
             {
-                if (sayLeft <= 0 && paperAnswerIn <= 0) { Say("ГУЧНОМОВЕЦЬ · НЕЗЛАМСЬКИЙ", NextSpeaker()); host.Play(Snd.Speaker, .5f); speakerIn = 17 + (float)rng.NextDouble() * 10; }
+                if (sayLeft <= 0 && paperAnswerIn <= 0) { Say("ГУЧНОМОВЕЦЬ · НЕЗЛАМСЬКИЙ", NextSpeaker()); host.Play(Snd.Speaker, .5f); speakerIn = 38 + (float)rng.NextDouble() * 27; }
                 else speakerIn = 2;
             }
             while (Sim.Events.Count > 0) Handle(Sim.Events.Dequeue());
@@ -94,7 +94,8 @@ namespace PyatNaryadiv
             if (bag.Count == 0) for (int i = 0; i < Lines.Speaker.Length; i++) bag.Add(i);
             int k = rng.Next(bag.Count), id = bag[k]; bag.RemoveAt(k); return Lines.Speaker[id];
         }
-        static string Name(Who w) { return w == Who.Colonel ? "ПОЛКОВНИК НЕЗЛАМСЬКИЙ" : w == Who.Quartermaster ? "ПРАПОРЩИК ТУШОНКА" : "ОРКЕСТР"; }
+        static string Name(Who w) { return w == Who.Colonel ? "ПОЛКОВНИК НЕЗЛАМСЬКИЙ" : w == Who.Quartermaster ? "ПРАПОРЩИК ТУШОНКА" : w == Who.Sergeant ? "СЕРЖАНТ ВІДБІЙ" : "ОРКЕСТР"; }
+        const string Boss = "ГУЧНОМОВЕЦЬ · НЕЗЛАМСЬКИЙ";
 
         void Handle(GameEvent e)
         {
@@ -118,7 +119,19 @@ namespace PyatNaryadiv
                 case Ev.DrumRun: host.Play(Snd.Drums, 1); Say("КЛУБ", "Оркестр пішов у наступ! ЛІВІ ДВЕРІ!"); break;
                 case Ev.PowerOut: host.Play(Snd.PowerDown, 1); Say("ЩИТОК", Lines.Pick(rng, Lines.PowerOut)); break;
                 case Ev.Caught:
-                    host.Play(Snd.Scream, 1); result = Lines.Pick(rng, e.Who == Who.Colonel ? Lines.ColonelWin : e.Who == Who.Quartermaster ? Lines.QuarterWin : Lines.DrumWin); Go(Screen.Scare); break;
+                    host.Play(Snd.Scream, 1); result = Lines.Pick(rng, e.Who == Who.Colonel ? Lines.ColonelWin : e.Who == Who.Quartermaster ? Lines.QuarterWin : e.Who == Who.Sergeant ? Lines.SgtWin : Lines.DrumWin);
+                    if (e.Kind == 1) result = result.Split('\n')[0] + "\n" + Lines.CaughtAway;
+                    Go(Screen.Scare); break;
+                case Ev.Order: host.Play(Snd.Speaker, .6f); Say(Boss, string.Format(Lines.Pick(rng, Lines.OrderGiven), Lines.Orders[e.Kind])); break;
+                case Ev.OrderDone: host.Play(Snd.Win, .35f); Say(Boss, Lines.Rewards[e.Kind]); break;
+                case Ev.OrderFailed: host.Play(Snd.Knock, .7f); Say(Boss, Lines.Penalties[e.Kind]); break;
+                case Ev.NormFailed: host.Play(Snd.Knock, .7f); Say(Boss, Lines.NormFailed + " " + Lines.Penalties[e.Kind]); break;
+                case Ev.Leave: case Ev.Return: host.Play(Snd.Door, .5f); break;
+                case Ev.DeskOk: host.Play(Snd.Click, .6f); break;
+                case Ev.DeskWrong: host.Play(Snd.Knock, .35f); break;
+                case Ev.WorkTick: host.Play(Snd.Paper, .2f); break;
+                case Ev.Shout: host.Play(Snd.Whistle, 1); Say("СЕРЖАНТ ВІДБІЙ", Lines.Pick(rng, Lines.SgtShout)); break;
+                case Ev.SgtGone: Say("КОРИДОР", Lines.Pick(rng, Lines.SgtGone)); break;
                 case Ev.Won:
                     host.Play(Snd.Win, .9f); if (night < 5 && night + 1 > saved) { saved = night + 1; host.SaveNight(saved); } Go(Screen.Survived); break;
             }
@@ -133,15 +146,23 @@ namespace PyatNaryadiv
                 if (x >= b.X && y >= b.Y && x < b.X + b.W && y < b.Y + b.H) { b.Do(); return; }
             }
         }
-        /// <summary>k: A D Q E F H, 1..7, Space, Enter, Escape</summary>
+        /// <summary>k: A D Q E F H R W S, 0..9, Up Down Left Right, Space, Enter, Escape</summary>
         public void Key(string k)
         {
             if (Screen == Screen.Night)
             {
                 if (k == "Escape") { Paused = !Paused; return; }
                 if (Paused) return;
+                if (Sim.Away) { if (k == "Space") Sim.Work(); else if (k == "R") Sim.GoBack(); return; }
+                if (Sim.DeskActive)
+                {
+                    int d = k == "Up" || k == "W" ? 0 : k == "Right" || k == "D" ? 1 : k == "Down" || k == "S" ? 2 : k == "Left" || k == "A" ? 3 : -1;
+                    if (d >= 0) Sim.DeskKey(d); else if (k == "H") Sim.DropCall();
+                    return;
+                }
                 switch (k)
                 {
+                    case "R": Sim.StartOrder(); break;
                     case "A": Sim.ToggleDoor(true); break;
                     case "D": Sim.ToggleDoor(false); break;
                     case "Q": Sim.ToggleLight(true); break;
@@ -217,14 +238,15 @@ namespace PyatNaryadiv
             host.Text(80, 80, 900, 80, Lines.Title, 66, White, Align.Left, true); host.Text(84, 160, 700, 40, Lines.Subtitle, 27, Gold, Align.Left, false);
             Button(84, 240, 320, 56, "НОВА ГРА", () => StartNight(1)); if (saved > 1) Button(84, 306, 320, 56, "ПРОДОВЖИТИ · НІЧ " + saved, () => StartNight(saved));
             Button(84, 372, 320, 56, "ВИЙТИ", host.Quit);
-            host.Text(84, 466, 640, 190, "A / D — двері      Q / E — світло в коридорі\nПробіл — камери, 1–9 і 0 — вибір камери\nF — показати довідку (раз за ніч)\nH — скинути дзвінок      Esc — пауза", 20, Dim, Align.Left, false);
+            host.Text(84, 466, 640, 190, "A / D — двері      Q / E — світло в коридорі\nПробіл — камери, 1–9 і 0 — вибір камери\nF — показати довідку      R — виконати наказ\nH — скинути дзвінок      Esc — пауза", 20, Dim, Align.Left, false);
             host.Text(84, 668, 1000, 28, "Усі персонажі, кафедра та медалі вигадані. Медалі особливо.", 16, Dim, Align.Left, false);
         }
 
         void DrawNight()
         {
             var s = Sim;
-            if (s.CamOpen) DrawCams(); else DrawOffice();
+            if (s.Away) DrawAway(); else if (s.CamOpen) DrawCams(); else DrawOffice();
+            if (s.DeskActive) DrawDesk();
 
             // верхня панель
             host.Text(VW - 270, 18, 240, 50, "0" + s.Hour + ":00", 42, White, Align.Right, true); host.Text(VW - 270, 66, 240, 28, "Ніч " + night, 20, Dim, Align.Right, false);
@@ -232,8 +254,20 @@ namespace PyatNaryadiv
             {
                 host.Text(30, 18, 330, 34, "Енергія " + (int)Math.Ceiling(s.Power) + "%", 26, s.Power < 20 ? Red : White, Align.Left, true);
                 for (int i = 0; i < 5; i++) host.Fill(30 + i * 26, 58, 20, 12, i <= s.Usage ? (i < 2 ? Green : i < 3 ? Gold : Red) : new Col(1, 1, 1, .14f));
-                if (!s.CamOpen) Button(30, 82, 206, 36, s.Papers > 0 ? "Довідка [F]" : "Довідку з'їдено", s.UsePaper, false, s.Papers > 0, 17);
-                if (s.PhoneLeft >= 0) Button(440, 84, 400, 54, "СКИНУТИ ДЗВІНОК [H] · " + (int)Math.Ceiling(s.PhoneLeft), s.DropCall, (int)(clock * 5) % 2 == 0);
+                if (!s.CamOpen && !s.Busy) Button(30, 82, 206, 36, s.Papers > 0 ? "Довідка [F]" + (s.Papers > 1 ? " ×" + s.Papers : "") : "Довідку з'їдено", s.UsePaper, false, s.Papers > 0, 17);
+                if (s.Order != null && !s.Busy)
+                {
+                    var o = s.Order; int t = Math.Max(0, (int)Math.Ceiling(o.Deadline));
+                    host.Fill(30, 126, 440, 66, new Col(0, 0, 0, .72f));
+                    host.Text(42, 130, 420, 22, "НАКАЗ · " + t / 60 + ":" + (t % 60).ToString("00") + (o.Desk ? " · за столом" : " · КАМ " + (o.Room + 1) + " " + RoomNames[o.Room]), 16, t < 20 ? Red : Gold, Align.Left, true);
+                    host.Text(42, 154, 420, 32, Lines.Orders[o.Id], 19, White, Align.Left, false);
+                    Button(30, 198, 210, 36, "Виконати [R]", s.StartOrder, false, true, 17);
+                }
+                if (s.SgtGraceLeft >= 0 || s.SgtCheckLeft >= 0) host.Fill(240, 234, 800, 54, new Col(0, 0, 0, .8f));
+                if (s.SgtGraceLeft >= 0 && (int)(clock * 6) % 2 == 0)
+                    host.Text(0, 236, VW, 50, "ВІДБІЙ! ВИМКНИ СВІТЛО Й КАМЕРИ · " + (int)Math.Ceiling(s.SgtGraceLeft), 34, Red, Align.Center, true);
+                if (s.SgtCheckLeft >= 0) host.Text(0, 236, VW, 40, "Тихо... сержант слухає · " + (int)Math.Ceiling(s.SgtCheckLeft), 26, Col.Hex(0xc98a7a), Align.Center, true);
+                if (s.PhoneLeft >= 0) Button(500, 84, 400, 54, "СКИНУТИ ДЗВІНОК [H] · " + (int)Math.Ceiling(s.PhoneLeft), s.DropCall, (int)(clock * 5) % 2 == 0);
             }
             // субтитри
             if (sayLeft > 0)
@@ -266,7 +300,7 @@ namespace PyatNaryadiv
             host.Preload("menu", Art.Menu);
             for (int i = 0; i < 3; i++) { int n = i; host.Preload("static" + n, () => Art.Static(n + 1)); }
             const Who no = Who.None, C = Who.Colonel, Q = Who.Quartermaster;
-            foreach (var w in new[] { C, Q, Who.Drum }) { var k = w; host.Preload("scare" + k, () => Art.Scare(k)); }
+            foreach (var w in new[] { C, Q, Who.Drum, Who.Sergeant }) { var k = w; host.Preload("scare" + k, () => Art.Scare(k)); }
             for (int x = 0; x < 4; x++)
             {
                 bool dl = (x & 1) != 0, dr = (x & 2) != 0;
@@ -296,11 +330,39 @@ namespace PyatNaryadiv
             if (dark) { host.Fill(0, 0, VW, VH, new Col(0, 0, 0, .25f + .25f * (float)Math.Sin(clock * 3))); return; }
             host.Text(638, 134, 176, 104, "А ТИ\nСЛУЖИВ?", 29, Col.Hex(0x8e1f19), Align.Center, true); // плакат
             // силует за зачиненими дверима не видно: лише напис зі світлом
-            if (ll && dl) host.Text(68, 330, 236, 40, s.AtDoor(true) != Who.None ? "ЗА ДВЕРИМА ХТОСЬ Є" : "чисто", 19, s.AtDoor(true) != Who.None ? Red : Green, Align.Center, true);
-            if (lr && dr) host.Text(976, 330, 236, 40, s.AtDoor(false) != Who.None ? "ЗА ДВЕРИМА ХТОСЬ Є" : "чисто", 19, s.AtDoor(false) != Who.None ? Red : Green, Align.Center, true);
+            if (s.Busy) return; // за зачиненими дверима нічого не видно: слухай кроки й медалі
             Button(24, 586, 140, 50, "Двері [A]", () => s.ToggleDoor(true), dl, true, 18); Button(24, 644, 140, 50, "Світло [Q]", () => s.ToggleLight(true), ll, true, 18);
             Button(1116, 586, 140, 50, "Двері [D]", () => s.ToggleDoor(false), dr, true, 18); Button(1116, 644, 140, 50, "Світло [E]", () => s.ToggleLight(false), lr, true, 18);
             Button(440, 652, 400, 44, "Камери [Пробіл]", s.ToggleCam, false, true, 19);
+        }
+
+        void DrawAway()
+        {
+            var s = Sim; int room = s.AwayRoom; var o = s.Order;
+            Room(room, false, false, 0, false, night); host.Fill(0, 0, VW, VH, new Col(.12f, .08f, 0, .22f));
+            host.Text(0, 22, VW, 40, "ТИ ТУТ · " + RoomNames[room], 26, Gold, Align.Center, true);
+            host.Fill(300, 250, 680, 190, new Col(0, 0, 0, .74f));
+            host.Text(320, 262, 640, 30, Lines.Orders[o.Id], 24, White, Align.Center, true);
+            host.Fill(340, 312, 600, 22, new Col(1, 1, 1, .12f)); host.Fill(340, 312, 600 * Math.Min(1, o.Progress), 22, Gold);
+            host.Text(320, 344, 640, 28, "ПРОБІЛ — працювати      R — бігом у кабінет", 20, Dim, Align.Center, true);
+            host.Text(320, 380, 640, 50, Lines.AwayHints[(int)(clock / 6) % Lines.AwayHints.Length], 18, Col.Hex(0xe9a090), Align.Center, false);
+            Button(490, 652, 300, 44, "Бігом назад [R]", s.GoBack, false, true, 19);
+        }
+
+        void DrawDesk()
+        {
+            var o = Sim.Order; host.Fill(0, 0, VW, VH, new Col(0, 0, 0, .62f));
+            host.Fill(250, 170, 780, 300, new Col(.08f, .09f, .07f, .95f));
+            host.Text(270, 186, 740, 34, Lines.Orders[o.Id], 28, White, Align.Center, true);
+            host.Text(270, 226, 740, 28, "Норматив: " + Math.Max(0, o.NormLeft).ToString("0.0") + " с", 22, o.NormLeft < 3 ? Red : Gold, Align.Center, true);
+            string[] arrows = { "↑", "→", "↓", "←" }; int n = o.Seq.Length; float bw = 60, gap = 10, x0 = 640 - (n * bw + (n - 1) * gap) / 2;
+            for (int i = 0; i < n; i++)
+            {
+                var col = i < o.SeqPos ? Col.Hex(0x3f7a4a) : i == o.SeqPos ? Col.Hex(0xe9bd4a) : Col.Hex(0x2c2f28);
+                host.Fill(x0 + i * (bw + gap), 280, bw, bw, col);
+                host.Text(x0 + i * (bw + gap), 280, bw, bw, arrows[o.Seq[i]], 36, i == o.SeqPos ? Col.Hex(0x1b1710) : White, Align.Center, true);
+            }
+            host.Text(270, 370, 740, 60, "Стрілки або W A S D. Помилився — починай спочатку.\nПоки ти зайнятий, двері й камери без нагляду.", 19, Dim, Align.Center, false);
         }
 
         void DrawCams()
